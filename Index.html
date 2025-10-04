@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>gecraft 3D Block Builder</title>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom CSS for Game Aesthetics and Mobile Controls */
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #fff;
+            /* Prevent unwanted mobile behaviors */
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* --- UI Elements --- */
+        #block-selection {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 10px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: flex;
+            gap: 5px;
+            z-index: 10;
+        }
+
+        .block-option {
+            display: flex;
+            align-items: center;
+            padding: 6px 8px;
+            border-radius: 8px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: inset 0 0 5px rgba(255, 255, 255, 0.1);
+            font-weight: 700;
+            font-size: 0.8rem;
+        }
+
+        .block-option.active {
+            border-color: #4CAF50;
+            background: rgba(76, 175, 80, 0.2);
+            box-shadow: 0 0 15px rgba(76, 175, 80, 0.8), inset 0 0 10px rgba(76, 175, 80, 0.5);
+            transform: scale(1.05);
+        }
+
+        .block-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            margin-right: 5px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        #info-overlay {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            z-index: 10;
+            font-size: 0.7rem;
+            opacity: 0.9;
+            /* Hide by default, JS/Media Query decides visibility */
+            display: none; 
+        }
+        @media (min-width: 600px) {
+            #info-overlay {
+                display: block; /* Show on desktop */
+                font-size: 0.9rem;
+            }
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 4px;
+            height: 4px;
+            background: #fff;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+        }
+
+        #prompt-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 20px;
+            background: rgba(76, 175, 80, 0.9);
+            color: white;
+            border-radius: 15px;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(76, 175, 80, 0.5);
+            font-size: 1.5rem;
+            font-weight: 700;
+            transition: opacity 0.3s;
+            z-index: 20;
+        }
+        /* Mobile specific style adjustment */
+        @media (max-width: 600px) {
+            #prompt-message {
+                font-size: 1.2rem;
+                padding: 15px;
+            }
+        }
+
+        /* --- Virtual Controls (Mobile Only) --- */
+        .mobile-control {
+            position: absolute;
+            z-index: 15;
+            /* Hidden by default, JS shows them if touch is detected */
+            display: none; 
+        }
+
+        /* Movement Joystick (Left) */
+        #movement-area {
+            left: 10px;
+            bottom: 10px;
+            width: 150px;
+            height: 150px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 50%;
+            touch-action: none; 
+        }
+        #joystick {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.7);
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            transition: background 0.1s;
+        }
+        #joystick.active {
+            background: rgba(255, 255, 255, 0.9);
+        }
+
+        /* Action Buttons (Right) */
+        .action-button {
+            right: 15px;
+            width: 70px;
+            height: 70px;
+            background: rgba(76, 175, 80, 0.7);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: white;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+            transition: background 0.1s, transform 0.1s;
+            touch-action: manipulation;
+        }
+        .action-button:active {
+            background: rgba(76, 175, 80, 0.9);
+            transform: scale(0.95);
+        }
+
+        #jump-button {
+            bottom: 15px;
+        }
+        #break-button {
+            top: 25%;
+            right: 15px;
+            background: rgba(200, 50, 50, 0.7); /* Red for breaking */
+        }
+        #break-button:active {
+            background: rgba(200, 50, 50, 0.9);
+        }
+        #place-button {
+            top: 40%;
+            right: 15px;
+            background: rgba(70, 150, 250, 0.7); /* Blue for placing */
+        }
+        #place-button:active {
+            background: rgba(70, 150, 250, 0.9);
+        }
+    </style>
+    <!-- Import Maps for Three.js Modules -->
+    <script type="importmap">
+        {
+          "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"
+          }
+        }
+    </script>
+</head>
+<body>
+    <div id="prompt-message">
+        Click/Touch to Start (Lock Cursor)
+        <div style="font-size: 0.8rem; margin-top: 10px;">(Press ESC to release)</div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="block-selection"></div>
+    <div id="info-overlay">
+        **Controls:** W/A/S/D + Space (Move/Jump) |
+        **Selection:** 1-5 |
+        **Break:** Left Click |
+        **Place:** Shift + Left Click
+    </div>
+
+    <!-- Mobile Controls -->
+    <div id="movement-area" class="mobile-control">
+        <div id="joystick"></div>
+    </div>
+    <div id="jump-button" class="action-button mobile-control">JUMP</div>
+    <div id="break-button" class="action-button mobile-control">BREAK</div>
+    <div id="place-button" class="action-button mobile-control">PLACE</div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        // --- Game Setup Variables ---
+        let camera, scene, renderer;
+        let controls; // PointerLockControls for desktop
+        let raycaster;
+        // Camera rotation management using Euler (pitch and yaw) for robust control
+        const cameraEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+        // Player movement state
+        const moveSpeed = 500;
+        const jumpVelocity = 300;
+        const gravity = 9.8 * 100; // Scaled gravity
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3(); 
+        let canJump = false;
+
+        let prevTime = performance.now();
+        const blocker = document.getElementById('prompt-message');
+
+        // Block dimensions
+        const block_size = 50;
+        
+        // FIX: Declaring currentBlockType in module scope to prevent ReferenceError
+        let currentBlockType; 
+
+        // Mobile Control State
+        const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        let lookTouchId = null; 
+        let movementTouchId = null; 
+        let moveCenter = { x: 0, y: 0 };
+        const joystickRadius = 75;
+        // INCREASED SENSITIVITY for better mobile look speed
+        const lookSensitivity = 0.002; 
+        
+        // --- Entities ---
+        const pigs = []; // Array to hold all pig meshes
+        const pigSpeed = 50; // Speed of pig movement
+        
+        // Pig geometry and material
+        const pigBodyGeometry = new THREE.BoxGeometry(block_size * 0.4, block_size * 0.4, block_size * 0.7);
+        const pigMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0xffa0b0, // Soft pink color
+            roughness: 0.7, 
+            metalness: 0.1 
+        });
+
+
+        // --- Block Materials & Types ---
+        const blockTypes = {
+            GRASS: { id: 1, name: 'Grass (1)', color: '#6aa84f' },
+            DIRT: { id: 2, name: 'Dirt (2)', color: '#795548' },
+            STONE: { id: 3, name: 'Stone (3)', color: '#8e8e8e' },
+            WOOD: { id: 4, name: 'Wood (4)', color: '#a0522d' },
+            LEAF: { id: 5, name: 'Leaf (5)', color: '#4a8647', transparent: true, opacity: 0.6 }
+        };
+
+        // --- Procedural Texture Generation (For Realism) ---
+
+        /**
+         * Creates a procedural canvas texture for grass top.
+         */
+        function createGrassTopTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            // Base grass color
+            ctx.fillStyle = '#6aa84f';
+            ctx.fillRect(0, 0, 64, 64);
+            
+            // Add green noise (lighter and darker)
+            for(let i = 0; i < 150; i++) {
+                const color = Math.random() > 0.5 ? '#8fbc8f' : '#4f7942'; // Lighter/Darker Green
+                ctx.fillStyle = color;
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(1, 1);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            return texture;
+        }
+
+        /**
+         * Creates a procedural canvas texture for dirt/earth.
+         */
+        function createDirtTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            // Base dirt color
+            ctx.fillStyle = '#795548';
+            ctx.fillRect(0, 0, 64, 64);
+            
+            // Add brown/gray noise
+            for(let i = 0; i < 200; i++) {
+                const color = Math.random() > 0.5 ? '#a08072' : '#5d4037'; // Lighter/Darker Brown
+                ctx.fillStyle = color;
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 1, 1);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(1, 1);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            return texture;
+        }
+
+        /**
+         * Creates a procedural canvas texture for stone/rock.
+         */
+        function createStoneTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            // Base stone color
+            ctx.fillStyle = '#8e8e8e';
+            ctx.fillRect(0, 0, 64, 64);
+            
+            // Add gray/white noise
+            for(let i = 0; i < 200; i++) {
+                const shade = Math.floor(Math.random() * 50) - 25;
+                const gray = 142 + shade; 
+                ctx.fillStyle = `rgb(${gray}, ${gray}, ${gray})`;
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 1, 1);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(1, 1);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            return texture;
+        }
+
+        // Generate Textures
+        const grassTopTexture = createGrassTopTexture();
+        const dirtTexture = createDirtTexture();
+        const stoneTexture = createStoneTexture();
+
+        // Create PBR Materials (MeshStandardMaterial)
+        const materials = {
+            // Grass Block requires an array for multi-texture (Top, Sides/Bottom)
+            [blockTypes.GRASS.id]: [
+                // Material 0: Top (Grass Texture)
+                new THREE.MeshStandardMaterial({ map: grassTopTexture, roughness: 0.8, metalness: 0.1 }),
+                // Material 1: Sides and Bottom (Dirt Texture)
+                new THREE.MeshStandardMaterial({ map: dirtTexture, roughness: 0.9, metalness: 0.05 }),
+            ],
+            // Single materials for other blocks
+            [blockTypes.DIRT.id]: new THREE.MeshStandardMaterial({ map: dirtTexture, roughness: 0.9, metalness: 0.05 }),
+            [blockTypes.STONE.id]: new THREE.MeshStandardMaterial({ map: stoneTexture, roughness: 0.7, metalness: 0.2 }),
+            [blockTypes.WOOD.id]: new THREE.MeshStandardMaterial({ color: '#a0522d', roughness: 0.6, metalness: 0.01 }),
+            [blockTypes.LEAF.id]: new THREE.MeshStandardMaterial({ 
+                color: '#4a8647', 
+                transparent: true, 
+                opacity: 0.6, 
+                roughness: 0.9,
+                metalness: 0.0,
+                side: THREE.DoubleSide // Necessary for transparent materials
+            }),
+        };
+
+        const blockGeometry = new THREE.BoxGeometry(block_size, block_size, block_size);
+        
+        // Setup face groups on the geometry for the multi-material Grass block (Id 1)
+        // A standard BoxGeometry has 6 groups:
+        // Group Index 2 is the Top face (y+)
+        // All others (0, 1, 3, 4, 5) are sides/bottom
+        blockGeometry.groups.forEach((group, index) => {
+            // If it's the top face group (index 2), assign material 0 (Grass Top)
+            // Otherwise, assign material 1 (Dirt)
+            group.materialIndex = index === 2 ? 0 : 1;
+        });
+
+        const worldBlocks = new Map();
+
+        // --- Init Functions ---
+
+        function init() {
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 10000);
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb); 
+            scene.fog = new THREE.Fog(0x87ceeb, 0, 750);
+
+            // Lighting: Increased HemisphereLight and added DirectionalLight for PBR materials
+            const light = new THREE.HemisphereLight(0xeeeeff, 0x777788, 1.0); // Brighter ambient
+            light.position.set(0.5, 1, 0.75);
+            scene.add(light);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.0); // Full brightness directional
+            dirLight.position.set(1000, 1000, 1000);
+            scene.add(dirLight);
+
+            // Controls setup
+            if (!isTouchDevice) {
+                // Desktop: Use PointerLockControls for look and movement
+                controls = new PointerLockControls(camera, document.body);
+                scene.add(controls.getObject());
+                setupKeyControls();
+                document.addEventListener('mousedown', onMouseDown, false);
+                document.getElementById('info-overlay').style.display = 'block'; // Show desktop info
+
+                blocker.addEventListener('click', () => { controls.lock(); });
+                controls.addEventListener('lock', () => {
+                    blocker.style.opacity = '0';
+                    blocker.style.pointerEvents = 'none';
+                });
+                controls.addEventListener('unlock', () => {
+                    blocker.style.opacity = '1';
+                    blocker.style.pointerEvents = 'auto';
+                    direction.set(0, 0, 0);
+                });
+            } else {
+                // Mobile: Use touch controls for look and joystick for movement
+                scene.add(camera);
+                setupTouchControls();
+                
+                // Force mobile controls visibility 
+                document.querySelectorAll('.mobile-control').forEach(el => {
+                    el.style.display = 'block';
+                });
+
+                // Hide the blocker once the user touches the screen
+                 blocker.addEventListener('click', () => {
+                    blocker.style.opacity = '0';
+                    blocker.style.pointerEvents = 'none';
+                });
+            }
+
+            generateWorld();
+            raycaster = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1), 0, 1000); 
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+            renderer.outputColorSpace = THREE.SRGBColorSpace; // Ensure correct color rendering
+
+            window.addEventListener('resize', onWindowResize);
+            setupBlockSelectionUI();
+            currentBlockType = blockTypes.GRASS.id; // Initialize block selection
+            camera.position.set(0, block_size * 2 + 10, 0); // Player spawn height
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        /**
+         * Adds a single block to the scene and the worldBlocks map.
+         */
+        function addBlock(x, y, z, typeId) {
+            const key = getKey(x, y, z);
+            if (worldBlocks.has(key)) return;
+
+            const blockMaterial = materials[typeId];
+            
+            // If the material is an array (like for Grass), use the Geometry with face groups.
+            // Otherwise, use the single material.
+            const mesh = new THREE.Mesh(blockGeometry, Array.isArray(blockMaterial) ? blockMaterial : blockMaterial);
+            
+            // If it's the Grass block (ID 1), clone the geometry to ensure multi-material indexing
+            if (typeId === blockTypes.GRASS.id) {
+                 const grassGeometry = blockGeometry.clone();
+                 mesh.geometry = grassGeometry;
+            }
+
+            mesh.position.set(x, y, z);
+            mesh.userData = { typeId: typeId, isBlock: true }; 
+
+            scene.add(mesh);
+            worldBlocks.set(key, mesh);
+        }
+
+        /**
+         * Adds a pig entity to the scene.
+         */
+        function addPig(x, y, z) {
+            const pig = new THREE.Mesh(pigBodyGeometry, pigMaterial);
+            
+            // Pig stands on the surface of the block at Y=0. Height is pigBodyGeometry.parameters.height / 2
+            const pigHeight = pigBodyGeometry.parameters.height;
+            pig.position.set(x, y + pigHeight / 2, z);
+            
+            pig.userData = { 
+                isPig: true, 
+                velocity: new THREE.Vector3(0, 0, 0),
+                moveTimer: Math.random() * 5 // Random initial movement time
+            };
+            
+            scene.add(pig);
+            pigs.push(pig);
+        }
+
+        /**
+         * Generates a simple tree structure (trunk and foliage) starting at a given position.
+         */
+        function generateTree(startX, startY, startZ) {
+            const trunkHeight = Math.floor(Math.random() * 3) + 3; // 3 to 5 blocks tall
+            const foliageSize = 2; // Radius of foliage spread from the trunk center
+            const foliageHeightStart = trunkHeight - 1; // Start foliage near the top of the trunk
+
+            // 1. Draw the Trunk
+            for (let i = 0; i < trunkHeight; i++) {
+                addBlock(startX, startY + (i * block_size), startZ, blockTypes.WOOD.id);
+            }
+
+            // 2. Draw the Foliage (Leaf blocks)
+            const foliageCenterY = startY + foliageHeightStart * block_size;
+
+            for (let y = 0; y < 3; y++) { // 3 layers of leaves
+                for (let x = -foliageSize; x <= foliageSize; x++) {
+                    for (let z = -foliageSize; z <= foliageSize; z++) {
+                        // Simple spherical distribution check for a more natural shape
+                        const distanceSq = x * x + z * z + (y - 1) * (y - 1); 
+                        
+                        if (distanceSq <= foliageSize * foliageSize * (y === 0 || y === 2 ? 0.9 : 1.5)) { 
+                             // Skip the corners on the top/bottom layers for a rounded look
+                             if (y === 0 && (Math.abs(x) === foliageSize && Math.abs(z) === foliageSize)) continue;
+                             if (y === 2 && (Math.abs(x) === foliageSize && Math.abs(z) === foliageSize)) continue;
+                             
+                             // Skip if it would land exactly where the trunk top block is
+                             if (x === 0 && z === 0 && (startY + (foliageHeightStart + y) * block_size) === (startY + (trunkHeight - 1) * block_size)) continue;
+                             
+                             addBlock(
+                                startX + x * block_size,
+                                foliageCenterY + y * block_size,
+                                startZ + z * block_size,
+                                blockTypes.LEAF.id
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Generates the initial world grid with ground, trees, and pigs.
+         */
+        function generateWorld() {
+            const worldSize = 25; // Increased size
+            const treeDensity = 0.01; // 1% chance to spawn a tree per spot
+            const pigDensity = 0.005; // 0.5% chance to spawn a pig
+
+            for (let x = -worldSize; x <= worldSize; x++) {
+                for (let z = -worldSize; z <= worldSize; z++) {
+                    const blockX = x * block_size;
+                    const blockZ = z * block_size;
+
+                    // 1. Lay down ground blocks
+                    addBlock(blockX, 0, blockZ, blockTypes.GRASS.id);
+                    addBlock(blockX, -block_size, blockZ, blockTypes.DIRT.id);
+                    
+                    // 2. Randomly spawn entities
+                    if (Math.random() < treeDensity && x % 2 === 0 && z % 2 === 0) {
+                        if (Math.abs(x) > 2 || Math.abs(z) > 2) {
+                            generateTree(blockX, block_size, blockZ); // Start at Y=block_size (above grass)
+                        }
+                    }
+                    
+                    if (Math.random() < pigDensity) {
+                         // Pig spawns on top of the grass block (y = block_size / 2)
+                        addPig(blockX, block_size / 2, blockZ); 
+                    }
+                }
+            }
+        }
+
+
+        function getKey(x, y, z) {
+            return `${x},${y},${z}`;
+        }
+
+        function removeBlock(mesh) {
+            const { x, y, z } = mesh.position;
+            const key = getKey(x, y, z);
+            scene.remove(mesh);
+            // It's good practice to dispose of geometry and material when removing meshes
+            if (mesh.geometry) mesh.geometry.dispose();
+            worldBlocks.delete(key);
+        }
+
+        // --- Block Interaction ---
+
+        function onMouseDown(event) {
+            if (controls && !controls.isLocked) return;
+            
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            // Include pigs in the intersection check for breaking
+            const intersections = raycaster.intersectObjects([...Array.from(worldBlocks.values()), ...pigs], false);
+
+            if (intersections.length > 0) {
+                const intersection = intersections[0];
+                const targetMesh = intersection.object;
+
+                if (event.button === 0) { 
+                    if (event.shiftKey) { // Place Block (Shift + Left Click)
+                        // If we hit a block, place the new block adjacent to it
+                        if (targetMesh.userData.isBlock) {
+                            performBlockAction('place', intersection);
+                        }
+                    } else { // Remove Block or Entity (Left Click)
+                        if (targetMesh.userData.isBlock) {
+                            performBlockAction('break', targetMesh);
+                        } else if (targetMesh.userData.isPig) {
+                            removePig(targetMesh);
+                        }
+                    }
+                }
+            }
+        }
+        
+        function removePig(pigMesh) {
+            scene.remove(pigMesh);
+            pigMesh.geometry.dispose();
+            const index = pigs.indexOf(pigMesh);
+            if (index > -1) {
+                pigs.splice(index, 1);
+            }
+        }
+
+        function performBlockAction(actionType, target) {
+            if (actionType === 'break') {
+                removeBlock(target);
+            } else if (actionType === 'place') {
+                const intersection = target;
+                const normal = intersection.face.normal;
+                const targetPos = intersection.object.position;
+
+                const newX = targetPos.x + normal.x * block_size;
+                const newY = targetPos.y + normal.y * block_size;
+                const newZ = targetPos.z + normal.z * block_size;
+
+                // Simple AABB collision check against player's current position
+                const playerHeight = 140; 
+                const playerYMin = camera.position.y - playerHeight / 2;
+                const playerYMax = camera.position.y + playerHeight / 2;
+                const playerX = camera.position.x;
+                const playerZ = camera.position.z;
+
+                const isPlayerCollision = (
+                    Math.abs(newX - playerX) < block_size / 2 && // X check
+                    newY < playerYMax && newY + block_size > playerYMin && // Y check
+                    Math.abs(newZ - playerZ) < block_size / 2 // Z check
+                );
+                
+                if (!isPlayerCollision) {
+                    addBlock(newX, newY, newZ, currentBlockType);
+                }
+            }
+        }
+
+        // --- UI and Selection ---
+
+        function setupBlockSelectionUI() {
+            const container = document.getElementById('block-selection');
+            for (const key in blockTypes) {
+                const block = blockTypes[key];
+                const div = document.createElement('div');
+                div.className = 'block-option';
+                div.id = `block-option-${block.id}`;
+                div.innerHTML = `<div class="block-color" style="background-color: ${block.color};"></div>${block.name.replace(/\s\(\d\)/, '')}`;
+                div.addEventListener('click', () => setCurrentBlock(block.id));
+                container.appendChild(div);
+            }
+            setCurrentBlock(blockTypes.GRASS.id); 
+        }
+
+        function setCurrentBlock(id) {
+            currentBlockType = id;
+            document.querySelectorAll('.block-option').forEach(el => {
+                el.classList.remove('active');
+            });
+            document.getElementById(`block-option-${id}`).classList.add('active');
+        }
+
+        // --- Desktop Keyboard Controls ---
+        window.keyState = { w: false, a: false, s: false, d: false };
+
+        function setupKeyControls() {
+            document.addEventListener('keydown', (event) => {
+                switch (event.code) {
+                    case 'KeyW': window.keyState.w = true; break;
+                    case 'KeyA': window.keyState.a = true; break;
+                    case 'KeyS': window.keyState.s = true; break;
+                    case 'KeyD': window.keyState.d = true; break;
+                    case 'Space': if (canJump) { velocity.y += jumpVelocity; canJump = false; } break;
+
+                    case 'Digit1': setCurrentBlock(1); break; case 'Digit2': setCurrentBlock(2); break;
+                    case 'Digit3': setCurrentBlock(3); break; case 'Digit4': setCurrentBlock(4); break;
+                    case 'Digit5': setCurrentBlock(5); break;
+                }
+            });
+
+            document.addEventListener('keyup', (event) => {
+                switch (event.code) {
+                    case 'KeyW': window.keyState.w = false; break; case 'KeyA': window.keyState.a = false; break;
+                    case 'KeyS': window.keyState.s = false; break; case 'KeyD': window.keyState.d = false; break;
+                }
+            });
+        }
+
+        // --- Mobile Touch Controls ---
+
+        function setupTouchControls() {
+            const movementArea = document.getElementById('movement-area');
+            const joystick = document.getElementById('joystick');
+            const jumpButton = document.getElementById('jump-button');
+            const breakButton = document.getElementById('break-button');
+            const placeButton = document.getElementById('place-button');
+
+            // 1. Joystick Setup
+            movementArea.addEventListener('touchstart', (event) => {
+                event.preventDefault();
+                for (let i = 0; i < event.changedTouches.length; i++) {
+                    const touch = event.changedTouches[i];
+                    if (movementTouchId === null) {
+                        movementTouchId = touch.identifier;
+                        const rect = movementArea.getBoundingClientRect();
+                        moveCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+                        joystick.classList.add('active');
+                        handleMoveTouch(touch);
+                        break;
+                    }
+                }
+            }, { passive: false });
+
+            // 2. Universal Touchmove (Handles both look and move)
+            document.addEventListener('touchmove', (event) => {
+                for (let i = 0; i < event.changedTouches.length; i++) {
+                    const touch = event.changedTouches[i];
+                    if (touch.identifier === movementTouchId) {
+                        handleMoveTouch(touch);
+                    } else if (lookTouchId === null && touch.clientX > window.innerWidth / 2) {
+                        // First touch on the right side initiates camera look
+                        lookTouchId = touch.identifier;
+                        // Initialize previous position to current touch to prevent an initial jump/shake
+                        handleLookTouch(touch, { x: touch.clientX, y: touch.clientY }); 
+                    } else if (touch.identifier === lookTouchId) {
+                        handleLookTouch(touch);
+                    }
+                }
+            }, { passive: false });
+
+            // 3. Universal Touchend
+            document.addEventListener('touchend', (event) => {
+                for (let i = 0; i < event.changedTouches.length; i++) {
+                    const touch = event.changedTouches[i];
+                    if (touch.identifier === movementTouchId) {
+                        movementTouchId = null;
+             
